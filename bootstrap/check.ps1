@@ -37,14 +37,21 @@ foreach ($t in @('git', 'gh')) {
 }
 # El bash de los hooks es el de Git for Windows. En PowerShell, 'bash' suele resolver al de WSL
 # (System32\bash.exe), que no sirve: se busca junto a git.exe.
+# git.exe puede resolver a Git\cmd, Git\bin o Git\mingw64\bin segun desde donde se lance, asi
+# que se prueba subiendo uno y dos niveles, y despues las ubicaciones estandar.
 $gitBash = $null
+$roots = @()
 $gitCmd = Get-Command git.exe -ErrorAction SilentlyContinue
 if ($gitCmd) {
-    $gitRoot = Split-Path -Parent (Split-Path -Parent $gitCmd.Source)
-    foreach ($c in @('usr\bin\bash.exe', 'bin\bash.exe')) {
-        $p = Join-Path $gitRoot $c
-        if (Test-Path -LiteralPath $p) { $gitBash = $p; break }
-    }
+    $one = Split-Path -Parent (Split-Path -Parent $gitCmd.Source)
+    $roots += $one
+    $roots += Split-Path -Parent $one
+}
+$roots += @("$env:ProgramFiles\Git", "${env:ProgramFiles(x86)}\Git", "$env:LOCALAPPDATA\Programs\Git")
+foreach ($r in $roots) {
+    if (-not $r) { continue }
+    $p = Join-Path $r 'usr\bin\bash.exe'
+    if (Test-Path -LiteralPath $p) { $gitBash = $p; break }
 }
 if ($gitBash) { Ok "bash de Git for Windows ($gitBash)" } else { Fail 'no se encontro el bash de Git for Windows' }
 if (Get-Command jq -ErrorAction SilentlyContinue) { Ok 'jq' }
