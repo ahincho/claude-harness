@@ -209,7 +209,7 @@ $rest = @(); foreach ($e in $entries) { if ($gitDirs -notcontains $e) { $rest +=
 $finalPath = @($gitDirs + $rest)
 if ($gitDirs.Count -eq 0) { Write-Warning 'No se encontro Git for Windows: los hooks necesitan bash, grep, awk, sed y stat.' }
 
-if (-not $GhProfile) {
+if (-not $GhProfile -and (Get-Command gh -ErrorAction SilentlyContinue)) {
     $remote = (& git -C $Target remote get-url origin 2>$null)
     if ($remote -match '[:/]([^/:]+)/[^/]+?(\.git)?$') {
         $owner = $Matches[1]
@@ -254,7 +254,7 @@ if ($previous -eq $json) {
     Write-Step 'generado (PATH, cuenta de gh y variables de los hooks; el resto de las claves se conserva)'
 }
 Write-Step "PATH: $($finalPath.Count) entradas (Git for Windows: $($gitDirs.Count))"
-if ($GhProfile) { Write-Step "HARNESS_GH_PROFILE: $GhProfile" } else { Write-Warning 'No se resolvio la cuenta de gh: vuelve a correr con -GhProfile <cuenta>.' }
+if ($GhProfile) { Write-Step "HARNESS_GH_PROFILE: $GhProfile" } else { Write-Step 'HARNESS_GH_PROFILE: sin definir (solo lo usan las skills de gh; se fija con -GhProfile <cuenta>)' }
 
 # --- exclusion local de git --------------------------------------------------
 Write-Host ''

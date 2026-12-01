@@ -32,9 +32,9 @@ Write-Host "claude-harness - verificacion de $Target" -ForegroundColor Cyan
 
 # --- herramientas -------------------------------------------------------------
 Write-Host ''; Write-Host 'Herramientas' -ForegroundColor Cyan
-foreach ($t in @('git', 'gh')) {
-    if (Get-Command $t -ErrorAction SilentlyContinue) { Ok $t } else { Fail "$t no esta en el PATH" }
-}
+if (Get-Command git -ErrorAction SilentlyContinue) { Ok 'git' } else { Fail 'git no esta en el PATH' }
+$hasGh = [bool](Get-Command gh -ErrorAction SilentlyContinue)
+if ($hasGh) { Ok 'gh' } else { Warn 'gh no esta en el PATH (solo lo usan las skills de gh)' }
 # El bash de los hooks es el de Git for Windows. En PowerShell, 'bash' suele resolver al de WSL
 # (System32\bash.exe), que no sirve: se busca junto a git.exe.
 # git.exe puede resolver a Git\cmd, Git\bin o Git\mingw64\bin segun desde donde se lance, asi
@@ -96,7 +96,8 @@ if (Test-Path -LiteralPath $localPath) {
 if ($local) {
     if ($local.env -and $local.env.PATH) { Ok 'PATH definido' } else { Fail 'settings.local.json sin env.PATH' }
     $gp = $null; if ($local.env) { $gp = $local.env.HARNESS_GH_PROFILE }
-    if ($gp) {
+    if ($gp -and -not $hasGh) { Warn "HARNESS_GH_PROFILE = $gp, pero gh no esta instalado" }
+    elseif ($gp) {
         $null = (& gh auth token --user $gp 2>$null)
         if ($LASTEXITCODE -eq 0) { Ok "HARNESS_GH_PROFILE = $gp, con sesion en gh" }
         else { Fail "HARNESS_GH_PROFILE = $gp, pero gh no tiene sesion para esa cuenta" }
