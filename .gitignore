@@ -1,0 +1,5 @@
+# Se genera por máquina con bootstrap\install.ps1
+.claude/settings.local.json
+
+# Respaldos del install
+*.bak-*
