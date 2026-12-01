@@ -53,7 +53,9 @@ param(
     [string] $BranchExample,
     [string] $HookPrefix,
     [switch] $NoExclude,
-    [switch] $DryRun
+    [switch] $DryRun,
+    # Commit del harness; lo pasa get.ps1, porque una copia bajada como zip no tiene .git.
+    [string] $Version
 )
 
 $ErrorActionPreference = 'Stop'
@@ -128,10 +130,13 @@ foreach ($skill in Get-ChildItem -LiteralPath (Join-Path $harness '.claude\skill
     Copy-Piece ".claude\skills\$($skill.Name)"
 }
 
-$version = (& git -C $harness rev-parse --short HEAD 2>$null)
-if (-not $version) { $version = 'sin-commit' }
-$dirty = (& git -C $harness status --porcelain 2>$null)
-if ($dirty) { $version = "$version+cambios-sin-commitear" }
+$version = $Version
+if (-not $version -and (Test-Path -LiteralPath (Join-Path $harness '.git'))) {
+    $version = (& git -C $harness rev-parse --short HEAD 2>$null)
+    $dirty = (& git -C $harness status --porcelain 2>$null)
+    if ($version -and $dirty) { $version = "$version+cambios-sin-commitear" }
+}
+if (-not $version) { $version = 'desconocida' }
 $versionFile = Join-Path $Target '.claude\harness\VERSION'
 if (-not $DryRun) {
     $vdir = Split-Path -Parent $versionFile
@@ -285,5 +290,6 @@ Write-Host ''
 Write-Host "Resumen: $changed cambios" -ForegroundColor Cyan
 if ($backups -gt 0) { Write-Step "respaldos: $backups en .claude\harness-backups\$stamp" }
 if ($changed -gt 0) { Write-Step 'Reinicia Claude Code en el proyecto: settings y hooks se leen al arrancar.' }
-Write-Step "Verificar: powershell -NoProfile -ExecutionPolicy Bypass -File `"$harness\bootstrap\check.ps1`" -Target `"$Target`""
+if ($Version) { Write-Step 'Verificar: la misma linea con $env:CLAUDE_HARNESS_CHECK = 1 antes' }
+else { Write-Step "Verificar: powershell -NoProfile -ExecutionPolicy Bypass -File `"$harness\bootstrap\check.ps1`" -Target `"$Target`"" }
 Write-Host ''

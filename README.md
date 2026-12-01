@@ -4,24 +4,39 @@ Mi harness de Claude Code: reglas de trabajo, permisos, hooks de git y skills, e
 instalarse en cualquier proyecto con un comando. Sigue el modelo de repositorio fuente más un script
 que lo aplica sobre la raíz del proyecto, sin plugins ni configuración a mano.
 
-Es ligero a propósito: un archivo de reglas, tres hooks, cinco skills, una plantilla y dos scripts.
+Es ligero a propósito: un archivo de reglas, tres hooks, cinco skills, una plantilla y tres scripts.
 
 ## Instalar en un proyecto
 
-Se clona una vez, donde convenga: aparte, o dentro del workspace de un proyecto como una carpeta más.
+Desde la raíz del proyecto, en PowerShell, una línea. No hace falta clonar nada:
 
 ```powershell
-git clone git@github.com:ahincho/claude-harness.git
+gh api repos/ahincho/claude-harness/contents/bootstrap/get.ps1 -H "Accept: application/vnd.github.raw" | Out-String | iex
 ```
 
-Después, desde la raíz del proyecto, en una línea:
+`get.ps1` resuelve el último commit de `main`, lo baja como zip a `%LOCALAPPDATA%\claude-harness\`
+(solo si no está ya) y corre el install desde ahí. Volver a correr la línea **actualiza** el
+harness. Usa la sesión de `gh` para leer el repositorio privado; el token queda solo en memoria.
+
+Opciones, por variable de entorno antes de la línea (una línea con `iex` no recibe parámetros):
+
+| Variable | Para qué |
+|---|---|
+| `$env:CLAUDE_HARNESS_CHECK = 1` | verificar en vez de instalar |
+| `$env:CLAUDE_HARNESS_ARGS = "-DryRun"` | parámetros del install (ver la tabla de abajo) |
+| `$env:CLAUDE_HARNESS_REF = "v1.0.0"` | otra rama, tag o commit |
+| `$env:CLAUDE_HARNESS_GH_PROFILE = "<cuenta>"` | la cuenta de `gh` con acceso, si la activa no lo tiene |
+
+### Con el repositorio clonado
+
+Para trabajar en el harness mismo, se clona y se corre el install desde el clon:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File <ruta-al-harness>\bootstrap\install.ps1
 ```
 
-Si el harness vive dentro del proyecto donde se instala (por ejemplo `<proyecto>\claude-harness`),
-es otro repositorio: el install agrega su carpeta a `.git/info/exclude` del proyecto, y conviene
+Si el clon vive dentro del proyecto donde se instala (por ejemplo `<proyecto>\claude-harness`), es
+otro repositorio: el install agrega su carpeta a `.git/info/exclude` del proyecto, y conviene
 ignorarla también en su `.gitignore` si el proyecto lo comparte con otras personas.
 
 Con `-DryRun` muestra lo que haría sin escribir nada. Para otro proyecto sin moverse de carpeta,
