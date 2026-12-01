@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+
+  "attribution": {
+    "commit": "",
+    "pr": ""
+  },
+
+  "permissions": {
+    "allow": [
+      "Read",
+      "Glob",
+      "Grep",
+
+      "Bash(git status*)",
+      "Bash(git log*)",
+      "Bash(git diff*)",
+      "Bash(git show*)",
+      "Bash(git branch*)",
+      "Bash(git fetch*)",
+      "Bash(git remote*)",
+      "Bash(git ls-files*)",
+      "Bash(git rev-parse*)",
+      "Bash(git grep*)",
+      "Bash(git blame*)",
+      "Bash(git stash list*)",
+      "Bash(git tag -l*)",
+      "Bash(git config --get*)",
+      "Bash(node --version)",
+
+      "Bash(gh auth status*)",
+      "Bash(gh repo view*)",
+      "Bash(gh pr list*)",
+      "Bash(gh pr view*)",
+      "Bash(gh pr diff*)",
+      "Bash(gh pr checks*)",
+      "Bash(gh run list*)",
+      "Bash(gh run view*)"
+    ],
+
+    "deny": [
+      "Bash(gh auth switch*)",
+      "Bash(git push --force*)",
+      "Bash(git push -f*)"
+    ],
+
+    "ask": [
+      "Bash(git push*)",
+      "Bash(gh pr create*)",
+      "Bash(gh pr merge*)",
+      "Bash(gh issue create*)"
+    ]
+  },
+
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "statusMessage": "Verificando atribución en el commit",
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/deny-attribution.sh\" commit"
+          },
+          {
+            "type": "command",
+            "statusMessage": "Verificando atribución en el pull request",
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/deny-attribution.sh\" pr"
+          },
+          {
+            "type": "command",
+            "statusMessage": "Verificando nombre de rama",
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/branch-name.sh\""
+          },
+          {
+            "type": "command",
+            "statusMessage": "Verificando que la base esté sincronizada",
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/require-fresh-fetch.sh\""
+          }
+        ]
+      }
+    ]
+  }
+}
