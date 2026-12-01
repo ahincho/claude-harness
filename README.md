@@ -8,15 +8,17 @@ Es ligero a propósito: un archivo de reglas, tres hooks, cinco skills, una plan
 
 ## Instalar en un proyecto
 
-Desde la raíz del proyecto, en PowerShell, una línea. No hace falta clonar nada:
+Desde la raíz del proyecto, en PowerShell, una línea. No hace falta `gh`, ni un token, ni clonar:
 
 ```powershell
-gh api repos/ahincho/claude-harness/contents/bootstrap/get.ps1 -H "Accept: application/vnd.github.raw" | Out-String | iex
+irm https://raw.githubusercontent.com/ahincho/claude-harness/main/bootstrap/get.ps1 | iex
 ```
 
-`get.ps1` resuelve el último commit de `main`, lo baja como zip a `%LOCALAPPDATA%\claude-harness\`
-(solo si no está ya) y corre el install desde ahí. Volver a correr la línea **actualiza** el
-harness. Usa la sesión de `gh` para leer el repositorio privado; el token queda solo en memoria.
+Es el mismo patrón que usan Scoop y muchos repositorios de dotfiles. [`get.ps1`](bootstrap/get.ps1)
+baja el zip de `main` a una carpeta temporal, corre el install desde ahí y la borra; volver a correr
+la línea **actualiza** el harness. Corre en su propio proceso de Windows PowerShell con
+`-ExecutionPolicy Bypass`, así que funciona aunque la política de la máquina bloquee los scripts, y
+no deja variables en la sesión. Si prefieres leerlo antes de correrlo, abre la URL en el navegador.
 
 Opciones, por variable de entorno antes de la línea (una línea con `iex` no recibe parámetros):
 
@@ -25,7 +27,9 @@ Opciones, por variable de entorno antes de la línea (una línea con `iex` no re
 | `$env:CLAUDE_HARNESS_CHECK = 1` | verificar en vez de instalar |
 | `$env:CLAUDE_HARNESS_ARGS = "-DryRun"` | parámetros del install (ver la tabla de abajo) |
 | `$env:CLAUDE_HARNESS_REF = "v1.0.0"` | otra rama, tag o commit |
-| `$env:CLAUDE_HARNESS_GH_PROFILE = "<cuenta>"` | la cuenta de `gh` con acceso, si la activa no lo tiene |
+
+Requisitos de la máquina: Git for Windows y `jq`, que usan los hooks. `gh` es opcional: solo lo
+usan las skills que trabajan con GitHub.
 
 ### Con el repositorio clonado
 
@@ -85,8 +89,10 @@ mutan código) va en su `.claude/settings.local.json`, que el install conserva.
 ## Verificar
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File <ruta-al-harness>\bootstrap\check.ps1
+$env:CLAUDE_HARNESS_CHECK = 1; irm https://raw.githubusercontent.com/ahincho/claude-harness/main/bootstrap/get.ps1 | iex; Remove-Item env:CLAUDE_HARNESS_CHECK
 ```
+
+Con el repositorio clonado, `powershell -NoProfile -ExecutionPolicy Bypass -File <ruta-al-harness>\bootstrap\check.ps1`.
 
 No modifica nada. Comprueba herramientas (incluido el bash de Git for Windows y `jq`, sin el cual
 los hooks dejan pasar todo en silencio), que lo instalado sea igual al harness, que `CLAUDE.md`
