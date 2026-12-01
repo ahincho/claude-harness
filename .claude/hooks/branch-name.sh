@@ -12,6 +12,8 @@ set -u
 
 # --- configuración --------------------------------------------------------------------------
 PATTERN="${HARNESS_BRANCH_PATTERN:-}"
+# Las ramas base no siguen el patrón de las ramas de trabajo: crearlas o renombrar hacia ellas pasa.
+BASE_BRANCHES="${HARNESS_BASE_BRANCHES:-main master develop}"
 EXAMPLE="${HARNESS_BRANCH_EXAMPLE:-chore/proj-123-align-base-template}"
 PREFIX="${HARNESS_HOOK_PREFIX:-Convención del equipo}"
 # ----------------------------------------------------------------------------------------------
@@ -43,6 +45,7 @@ else
   [ -n "$seg" ] && branch=$(printf '%s' "$seg" | awk '{print $NF}')
 fi
 [ -n "$branch" ] || exit 0
+for b in $BASE_BRANCHES; do [ "$branch" = "$b" ] && exit 0; done
 
 problem=""
 if printf '%s' "$branch" | grep -q '[A-Z]'; then
