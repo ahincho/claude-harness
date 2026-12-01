@@ -1,0 +1,113 @@
+# claude-harness
+
+Mi harness de Claude Code: reglas de trabajo, permisos, hooks de git y skills, empaquetados para
+instalarse en cualquier proyecto con un comando. Sigue el modelo de repositorio fuente más un script
+que lo aplica sobre la raíz del proyecto, sin plugins ni configuración a mano.
+
+Es ligero a propósito: un archivo de reglas, tres hooks, cinco skills, una plantilla y dos scripts.
+
+## Instalar en un proyecto
+
+Se clona una vez, donde convenga: aparte, o dentro del workspace de un proyecto como una carpeta más.
+
+```powershell
+git clone git@github.com:ahincho/claude-harness.git
+```
+
+Después, desde la raíz del proyecto, en una línea:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File <ruta-al-harness>\bootstrap\install.ps1
+```
+
+Si el harness vive dentro del proyecto donde se instala (por ejemplo `<proyecto>\claude-harness`),
+es otro repositorio: el install agrega su carpeta a `.git/info/exclude` del proyecto, y conviene
+ignorarla también en su `.gitignore` si el proyecto lo comparte con otras personas.
+
+Con `-DryRun` muestra lo que haría sin escribir nada. Para otro proyecto sin moverse de carpeta,
+`-Target <ruta>`. Se puede correr las veces que haga falta: solo cambia lo que cambió, y lo que
+reemplaza queda en `.claude\harness-backups\<fecha>\`.
+
+Después hay que reiniciar Claude Code en el proyecto, porque los settings y los hooks se leen al
+arrancar.
+
+### Qué deja en el proyecto
+
+| Ruta | De quién es | Qué pasa al reinstalar |
+|---|---|---|
+| `.claude/settings.json` | del harness | se reemplaza |
+| `.claude/hooks/` | del harness | se reemplaza |
+| `.claude/skills/<skill>/` | del harness, una carpeta por skill | se reemplaza; **las skills propias del proyecto no se tocan** |
+| `.claude/harness/RULES.md` | del harness | se reemplaza |
+| `.claude/harness/VERSION` | generado | commit del harness instalado |
+| `.claude/settings.local.json` | de la máquina | se actualizan `PATH`, `HARNESS_GH_PROFILE` y las variables de los hooks que se pasen; **el resto de las claves se conserva** |
+| `CLAUDE.md` | del proyecto | se crea desde la plantilla solo si no existe; si existe, solo se le agrega la línea que importa las reglas |
+
+`CLAUDE.md` importa las reglas generales con la línea `@.claude/harness/RULES.md`. Así cada
+proyecto escribe solo lo suyo (qué hay dentro, comandos, convenciones, trampas) y las reglas comunes
+se actualizan en todos con un reinstall.
+
+Por defecto, `CLAUDE.md` y `.claude/` se agregan a `.git/info/exclude` del proyecto, que es local y no
+se versiona: el repositorio del proyecto no cambia. Si el proyecto sí quiere versionarlos,
+`-NoExclude`.
+
+### Parámetros
+
+| Parámetro | Para qué |
+|---|---|
+| `-Target <ruta>` | raíz del proyecto; por defecto, la carpeta actual |
+| `-GhProfile <cuenta>` | cuenta de `gh` del proyecto; por defecto, el dueño del remoto `origin` si hay sesión con ese nombre |
+| `-BaseBranches "main develop"` | ramas base que sugieren los hooks |
+| `-BranchPattern "<ERE>"` | patrón que debe cumplir el nombre de una rama |
+| `-BranchExample "<rama>"` | ejemplo de rama en los mensajes |
+| `-HookPrefix "<texto>"` | prefijo de los mensajes de rechazo |
+| `-NoExclude` | no excluir `CLAUDE.md` ni `.claude/` de git |
+| `-DryRun` | simular |
+
+Lo que es propio de un proyecto y no del harness (permisos de su gestor de paquetes, comandos que
+mutan código) va en su `.claude/settings.local.json`, que el install conserva.
+
+## Verificar
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File <ruta-al-harness>\bootstrap\check.ps1
+```
+
+No modifica nada. Comprueba herramientas (incluido el bash de Git for Windows y `jq`, sin el cual
+los hooks dejan pasar todo en silencio), que lo instalado sea igual al harness, que `CLAUDE.md`
+importe las reglas, el `settings.local.json`, que la cuenta de `gh` tenga sesión (sin imprimir el
+token), el frontmatter de las skills, que los hooks bloqueen de verdad y la exclusión de git. Sale con
+código distinto de cero si algo falla.
+
+## Qué trae
+
+| Pieza | Qué aporta |
+|---|---|
+| `.claude/harness/RULES.md` | cómo se trabaja, git, idioma, deuda técnica, infraestructura ajena, trampas y lecciones |
+| `.claude/settings.json` | permisos base (lectura permitida, force push y `gh auth switch` denegados, push y PR con confirmación), atribución de IA apagada y los hooks conectados |
+| `.claude/hooks/deny-attribution.sh` | bloquea un `git commit` o `gh pr` con trailers o firmas de una herramienta de IA |
+| `.claude/hooks/branch-name.sh` | bloquea crear o renombrar una rama con mayúsculas o fuera del patrón |
+| `.claude/hooks/require-fresh-fetch.sh` | bloquea cortar una rama si el último `fetch` es más viejo que el umbral |
+| `.claude/skills/` | `pull-request`, `gh-cli`, `pr-quality-gate`, `technical-debt`, `ci-pipelines` |
+| `templates/CLAUDE.md` | la plantilla del `CLAUDE.md` de un proyecto |
+
+Los hooks fallan abierto: ante una duda, dejan pasar. Solo reconocen `git` al inicio de un comando,
+así que un `echo` o un `grep` que mencionan el texto no los disparan.
+
+## Qué NO trae, a propósito
+
+- **Ningún token ni credencial.** La cuenta de `gh` se guarda por nombre, nunca su token.
+- **Nada específico de un proyecto.** Eso vive en el `CLAUDE.md` y el `settings.local.json` de cada uno.
+- **Las memorias del asistente**: son personales.
+
+## Cómo se cambia algo
+
+Se edita aquí, se commitea y se reinstala en cada proyecto. Editar la copia de un proyecto funciona
+hasta la próxima instalación, y `check.ps1` lo reporta como diferencia.
+
+## Dos comprobaciones que parecen menores y no lo son
+
+- **Un BOM o un `: ` en el `description:` de una skill** rompen el frontmatter: la skill nunca se
+  activa sola, y el archivo se ve bien al abrirlo.
+- **En PowerShell, `bash` suele ser el de WSL**, no el de Git. Los hooks necesitan el de Git, y el
+  install lo pone primero en el `PATH` que reciben.
