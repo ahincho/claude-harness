@@ -4,9 +4,40 @@ Mi harness de Claude Code: reglas de trabajo, permisos, hooks de git y skills, e
 instalarse en cualquier proyecto con un comando. Sigue el modelo de repositorio fuente más un script
 que lo aplica sobre la raíz del proyecto, sin plugins ni configuración a mano.
 
-Es ligero a propósito: un archivo de reglas, cuatro hooks, seis skills, dos plantillas y tres scripts.
+Es ligero a propósito: un archivo de reglas, cuatro hooks, seis skills, dos plantillas y los scripts
+de instalación para Windows, macOS y Linux.
 
 ## Instalar en un proyecto
+
+### macOS y Linux
+
+Desde la raíz del proyecto, una línea:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ahincho/claude-harness/main/bootstrap/get.sh | bash
+```
+
+[`get.sh`](bootstrap/get.sh) baja el tarball de `main` a una carpeta temporal, corre
+[`install.sh`](bootstrap/install.sh) desde ahí y la borra; volver a correr la línea **actualiza** el
+harness. Los parámetros van en `CLAUDE_HARNESS_ARGS`, con la forma de `install.sh`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ahincho/claude-harness/main/bootstrap/get.sh | CLAUDE_HARNESS_ARGS="--dry-run" bash
+```
+
+La variable va del lado de `bash`, después del pipe: escrita antes de `curl`, la recibe `curl` y el
+install no la ve. Lo mismo con `CLAUDE_HARNESS_REF` (otra rama, tag o commit).
+
+Requisitos: `bash` (sirve el 3.2 de macOS), `git`, `jq` (`brew install jq` o `apt install jq`),
+`curl` y `tar`. Los parámetros de `install.sh` son los de la tabla de abajo en forma larga:
+`--target`, `--gh-profile`, `--base-branches`, `--branch-pattern`, `--branch-example`,
+`--hook-prefix`, `--devsecops`, `--no-exclude` y `--dry-run`. A diferencia de Windows, no toca el
+`PATH`: el del sistema ya trae `bash`, `jq` y `git`. La verificación (`check.ps1`) todavía no tiene
+versión para macOS y Linux.
+
+Con el repositorio clonado: `bash <ruta-al-harness>/bootstrap/install.sh`.
+
+### Windows
 
 Desde la raíz del proyecto, en PowerShell, una línea. No hace falta `gh`, ni un token, ni clonar:
 
@@ -31,7 +62,7 @@ Opciones, por variable de entorno antes de la línea (una línea con `iex` no re
 Requisitos de la máquina: Git for Windows y `jq`, que usan los hooks. `gh` es opcional: solo lo
 usan las skills que trabajan con GitHub.
 
-### Con el repositorio clonado
+### Windows, con el repositorio clonado
 
 Para trabajar en el harness mismo, se clona y se corre el install desde el clon:
 
