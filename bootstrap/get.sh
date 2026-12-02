@@ -42,6 +42,10 @@ main() {
   dir=$(find "$work" -mindepth 1 -maxdepth 1 -type d | head -n 1)
   [ -n "$dir" ] || { echo "claude-harness: el tarball no trae ninguna carpeta" >&2; return 1; }
   version="${dir##*-}"
+  if [ ! -f "$dir/bootstrap/install.sh" ]; then
+    echo "claude-harness: $repo@$ref no trae bootstrap/install.sh (es anterior al soporte de macOS y Linux)" >&2
+    return 1
+  fi
 
   # Los parámetros extra se interpretan como en una línea de shell, para respetar las comillas.
   local extra=()
