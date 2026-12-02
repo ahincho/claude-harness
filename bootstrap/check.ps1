@@ -92,6 +92,11 @@ else {
     if ($text.Contains('<Una o dos frases')) { Warn 'CLAUDE.md conserva textos de la plantilla sin completar' }
 }
 
+$devsec = Join-Path $Target '.claude\devsecops.md'
+if (-not (Test-Path -LiteralPath $devsec)) { Warn 'sin .claude\devsecops.md: la skill devsecops aplica solo la linea base' }
+elseif ([System.IO.File]::ReadAllText($devsec, $utf8).Contains('Estado: plantilla')) { Warn '.claude\devsecops.md sigue siendo la plantilla: describe el flujo o reinstala con -DevSecOps <ruta o URL>' }
+else { Ok 'flujo DevSecOps descrito en .claude\devsecops.md' }
+
 # --- settings.local.json y cuenta de gh -------------------------------------------
 Write-Host ''; Write-Host 'Configuracion de la maquina' -ForegroundColor Cyan
 $localPath = Join-Path $Target '.claude\settings.local.json'
@@ -167,11 +172,17 @@ $cases = @(
     @{ s = 'branch-name.sh';      a = '';       c = 'git checkout -b feat/valid-name';       want = $false; label = 'rama valida pasa' },
     @{ s = 'branch-name.sh';      a = '';       c = "echo 'git checkout -b Feat/X'";         want = $false; label = 'un echo que solo menciona el comando pasa' },
     @{ s = 'deny-attribution.sh'; a = 'commit'; c = "git commit -m x -m '${trailer}: bot'";  want = $true;  label = 'commit con atribucion se bloquea' },
-    @{ s = 'deny-attribution.sh'; a = 'commit'; c = 'git commit -m "feat: agregar algo"';    want = $false; label = 'commit limpio pasa' }
+    @{ s = 'deny-attribution.sh'; a = 'commit'; c = 'git commit -m "feat: agregar algo"';    want = $false; label = 'commit limpio pasa' },
+    @{ s = 'protect-secrets.sh';  a = '';       c = 'cat .env';                              want = $true;  label = 'leer un .env desde la terminal se bloquea' },
+    @{ s = 'protect-secrets.sh';  a = '';       c = 'git commit -m "docs: no versionar los .env"'; want = $false; label = 'un commit que menciona .env pasa' },
+    @{ s = 'protect-secrets.sh';  a = '';       t = 'Edit'; f = 'file_path'; c = 'apps/api/.env.local';  want = $true;  label = 'editar un .env.local se bloquea' },
+    @{ s = 'protect-secrets.sh';  a = '';       t = 'Edit'; f = 'file_path'; c = 'apps/api/.env.example'; want = $false; label = 'editar el .env.example pasa' }
 )
 if (-not $gitBash) { $cases = @(); Fail 'sin el bash de Git no se pueden probar los hooks' }
 foreach ($k in $cases) {
-    $json = (@{ tool_name = 'Bash'; tool_input = @{ command = $k.c } } | ConvertTo-Json -Compress)
+    $tool = 'Bash'; $field = 'command'
+    if ($k.t) { $tool = $k.t; $field = $k.f }
+    $json = (@{ tool_name = $tool; tool_input = @{ $field = $k.c } } | ConvertTo-Json -Compress)
     $out = Invoke-Hook -Script $k.s -Json $json -Arg $k.a
     $denied = $out -match '"permissionDecision":"deny"'
     if ($denied -eq $k.want) { Ok $k.label } else { Fail "$($k.label) (salida: $out)" }

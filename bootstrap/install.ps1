@@ -15,6 +15,8 @@
                                        las demas claves se conservan               (generado)
       CLAUDE.md                        solo si no existe, desde la plantilla; si existe,
                                        solo se le agrega la linea que importa las reglas
+      .claude\devsecops.md             flujo DevSecOps de la organizacion; solo si no
+                                       existe, desde la plantilla, o el de -DevSecOps
 
     Lo que se reemplaza con contenido distinto se respalda en .claude\harness-backups\<fecha>\.
     Por defecto, CLAUDE.md y .claude\ se excluyen de git en .git\info\exclude (local, no se
@@ -33,6 +35,9 @@
     Ejemplo de nombre de rama para los mensajes (HARNESS_BRANCH_EXAMPLE).
 .PARAMETER HookPrefix
     Prefijo de los mensajes de rechazo de los hooks (HARNESS_HOOK_PREFIX).
+.PARAMETER DevSecOps
+    Ruta o URL del flujo DevSecOps de la organizacion. Reemplaza .claude\devsecops.md (con
+    respaldo si cambia). Sin este parametro, el archivo se crea desde la plantilla solo si falta.
 .PARAMETER NoExclude
     No agrega CLAUDE.md ni .claude\ a .git\info\exclude (para proyectos que los versionan).
 .PARAMETER DryRun
@@ -52,6 +57,7 @@ param(
     [string] $BranchPattern,
     [string] $BranchExample,
     [string] $HookPrefix,
+    [string] $DevSecOps,
     [switch] $NoExclude,
     [switch] $DryRun,
     # Commit del harness; lo pasa get.ps1, porque una copia bajada como zip no tiene .git.
@@ -178,6 +184,49 @@ if (-not (Test-Path -LiteralPath $claude)) {
         $changed++
         Write-Step 'agregada la linea que importa las reglas (el resto del archivo no cambia)'
     }
+}
+
+# --- flujo DevSecOps de la organizacion ---------------------------------------
+Write-Host ''
+Write-Host 'Flujo DevSecOps' -ForegroundColor Cyan
+$devsecRel = '.claude\devsecops.md'
+$devsecPath = Join-Path $Target $devsecRel
+$devsecText = $null
+if ($DevSecOps) {
+    if ($DevSecOps -match '^https?://') {
+        $download = [System.IO.Path]::GetTempFileName()
+        try {
+            Invoke-WebRequest -Uri $DevSecOps -OutFile $download -UseBasicParsing -Headers @{ 'User-Agent' = 'claude-harness' }
+            $devsecText = [System.IO.File]::ReadAllText($download, $utf8)
+        } finally { Remove-Item -LiteralPath $download -Force -ErrorAction SilentlyContinue }
+    } else {
+        $devsecText = [System.IO.File]::ReadAllText((Resolve-Path -LiteralPath $DevSecOps).Path, $utf8)
+    }
+    $devsecText = $devsecText.TrimStart([char]0xFEFF).Replace("`r`n", "`n")
+    $current = $null
+    if (Test-Path -LiteralPath $devsecPath) { $current = [System.IO.File]::ReadAllText($devsecPath, $utf8) }
+    if ($current -eq $devsecText) {
+        Write-Step "igual    $devsecRel (el de la organizacion)"
+    } else {
+        Backup-Piece $devsecRel
+        if (-not $DryRun) {
+            $dir = Split-Path -Parent $devsecPath
+            if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+            [System.IO.File]::WriteAllText($devsecPath, $devsecText, $utf8)
+        }
+        $changed++
+        Write-Step "copiado  $devsecRel desde $DevSecOps"
+    }
+} elseif (-not (Test-Path -LiteralPath $devsecPath)) {
+    if (-not $DryRun) {
+        $dir = Split-Path -Parent $devsecPath
+        if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+        Copy-Item -LiteralPath (Join-Path $harness 'templates\DEVSECOPS.md') -Destination $devsecPath
+    }
+    $changed++
+    Write-Step "creado   $devsecRel desde la plantilla: describe el flujo de la organizacion, o reinstala con -DevSecOps <ruta o URL>"
+} else {
+    Write-Step "ya existe $devsecRel (es del proyecto; no se toca)"
 }
 
 # --- settings.local.json para ESTA maquina ------------------------------------
