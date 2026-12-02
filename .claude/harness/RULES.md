@@ -59,6 +59,19 @@ impone con una regla que haga imposible el estado malo. Si queda deuda, se avisa
 (qué, dónde, cómo se paga y una señal de salida verificable) y **se registra solo con un sí
 explícito**, donde diga el `CLAUDE.md` del proyecto. Detalle en la skill `technical-debt`.
 
+## Secretos y DevSecOps
+
+- **Los archivos de secretos no se leen ni se modifican**: los `.env` reales, llaves, certificados y
+  archivos de credenciales. Lo bloquean reglas `deny` de `settings.json` y el hook
+  `protect-secrets.sh`, también desde la terminal. Las variables se documentan en `.env.example` con
+  valores ficticios; el valor real lo crea, cambia o rota la persona, y se le pide nombrando la clave.
+  Un bloqueo de este hook no se rodea por otra vía.
+- **El flujo DevSecOps de la organización está en `.claude/devsecops.md`**: qué controles frenan un
+  cambio, con qué comando se corren, qué umbral bloquea y qué hace el asistente por su cuenta. Antes
+  de proponer un push o un PR, y al tocar dependencias, secretos, infraestructura o contenedores, se
+  sigue con la skill `devsecops` y se reporta la revisión.
+- **Un control de seguridad nunca se desactiva ni se salta** para que un cambio pase.
+
 ## Infraestructura ajena
 
 Lo que gobierna otro equipo se lee, y se pide por su canal; no se cambia con un PR propio aunque haya
