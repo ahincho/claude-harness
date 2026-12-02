@@ -1,6 +1,6 @@
 ---
 name: ci-pipelines
-description: Cómo se diseña un pipeline de GitHub Actions - la separación entre CI (corre en el PR y bloquea el merge) y CD (corre después del merge y publica), las tres capas de un pipeline (reusable de organización, receta del proyecto, caller del repositorio), cuándo dejar de llamar a un reusable ajeno y escribir la receta autocontenida, cuándo usar una composite action en vez de un reusable workflow, las reglas de nombres en inglés y kebab-case, y la pasada de caché obligatoria con lo que es seguro cachear y lo que publica código viejo en silencio. Incluye las trampas que dejan un pipeline verde sin nada detrás. Usa esta skill al escribir, revisar, dividir, acelerar o depurar un workflow, un reusable o una composite action.
+description: Cómo se diseña un pipeline de GitHub Actions - la separación entre CI (corre en el PR y bloquea el merge) y CD (corre después del merge y publica), las tres capas de un pipeline (reusable de organización, receta del proyecto, caller del repositorio), cuándo dejar de llamar a un reusable ajeno y escribir la receta autocontenida, cuándo usar una composite action en vez de un reusable workflow, las reglas de nombres en inglés y kebab-case, y la pasada de caché obligatoria con lo que es seguro cachear y lo que publica código viejo en silencio. Incluye las trampas que dejan un pipeline verde sin nada detrás, y cómo saltar los controles en un PR que solo cambia documentación sin bloquear los checks obligatorios. Usa esta skill al escribir, revisar, dividir, acelerar o depurar un workflow, un reusable o una composite action.
 ---
 
 # Pipelines de CI/CD
@@ -179,7 +179,65 @@ el umbral razonable son tres repeticiones reales y un lugar donde alojarla sin c
   build no autorizado. Se autoriza explícitamente; probar en local con `--ignore-scripts` esconde
   justo esa falla.
 
-## 7. Verde con advertencias no está terminado
+## 7. Saltar controles según lo que cambió
+
+Un PR que solo toca documentación no necesita lint, pruebas, build ni análisis. Saltarlos ahorra
+minutos, pero hecho de la forma obvia **bloquea el PR o lo deja entrar sin CI**.
+
+**Nunca `paths-ignore` (ni `paths`) en el trigger de un workflow con checks obligatorios.** Si el
+workflow no corre, sus checks nunca reportan y la protección de rama los espera para siempre: el PR
+queda en "Expected — Waiting for status to be reported" y solo sale con un bypass de administrador.
+
+Lo que funciona: un job que clasifica el diff y los demás que se saltan por su `if`. **Un job
+saltado por su `if` reporta su check como aprobado.**
+
+```yaml
+jobs:
+  detect-changes:
+    name: detect-changes
+    runs-on: ubuntu-24.04
+    outputs:
+      code: ${{ steps.detect-code-changes.outputs.code }}
+    steps:
+      # Dos commits: el merge del PR y su primer padre, la punta de la rama base.
+      - uses: actions/checkout@<sha> # vX
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: detect-code-changes
+        id: detect-code-changes
+        run: bash scripts/ci/detect-code-changes.sh   # escribe code=true|false en GITHUB_OUTPUT
+
+  lint-test-build:
+    name: lint-test-build
+    needs: detect-changes
+    if: ${{ !cancelled() && needs.detect-changes.outputs.code != 'false' }}
+```
+
+Tres trampas, cada una deja un PR mergeable sin que nada lo haya revisado:
+
+- **Si la detección falla, los jobs que dependen de ella se saltan, y saltados cuentan como
+  aprobados.** Por eso la condición es `code != 'false'` con `!cancelled()`, no
+  `code == 'true'`: con la salida vacía, corren. El script también responde `true` fuera de un
+  `pull_request` (push, schedule, manual), con el diff vacío y si `git diff` falla.
+- **Un job de matrix saltado entero reporta un check con el nombre sin expandir**
+  (`analyze (${{ matrix.language }})`), que no coincide con los obligatorios
+  (`analyze (javascript-typescript)`). En un job de matrix se saltan los **pasos**, no el job: el
+  job corre, sus pasos llevan el `if` y el check sale aprobado con su nombre real.
+- **La lista de lo que no es código se escribe como excepción, no como regla.** Se nombra lo que
+  se salta (`docs/*`, `*.md`) y todo lo demás es código. Un archivo de datos que leen las pruebas,
+  un script de CI o un workflow nunca son "documentación".
+
+**El diff correcto**: el checkout de un `pull_request` es el commit de merge, y su primer padre es la
+punta de la base. `git diff --name-only HEAD^1 HEAD` con `fetch-depth: 2` da exactamente lo que el
+PR cambia, sin bajar el historial completo y sin depender de una action de terceros.
+
+**Se prueba en las dos ramas.** El PR que introduce la detección toca `.github/`, así que corre todo
+y no prueba los saltos. El camino de los saltos se comprueba con el primer PR solo de documentación
+**abierto después del merge** (un PR corre los workflows de su commit de merge con la base):
+`gh pr checks <n> --required` tiene que salir con 0 y el PR tiene que quedar mergeable.
+
+## 8. Verde con advertencias no está terminado
 
 Una anotación de advertencia no rompe la corrida, así que nadie la ve. Pero casi siempre dice algo
 que hoy funciona prestado: por ejemplo, una action declarada sobre un runtime de Node obsoleto que
@@ -201,7 +259,7 @@ gh api "repos/<owner>/<repo>/check-runs/<job-id>/annotations" --jq '.[] | "\(.an
 Un salto de versión mayor se justifica leyendo las notas de la versión y contrastando cada ruptura
 con el uso real, no probando si sale verde.
 
-## 8. Checklist antes del PR de un pipeline
+## 9. Checklist antes del PR de un pipeline
 
 - [ ] CI y CD en archivos separados, con triggers distintos
 - [ ] `name` e `id` en inglés, kebab-case, iguales entre sí
@@ -214,3 +272,5 @@ con el uso real, no probando si sale verde.
 - [ ] corrida sin anotaciones de advertencia, no solo verde
 - [ ] tiempos medidos antes y después, con la API
 - [ ] cada pieza en su capa; ningún `uses:` sin pin sin decirlo
+- [ ] sin `paths-ignore` en el trigger de un workflow con checks obligatorios; los saltos por `if`,
+  con la detección fallando hacia correr todo
