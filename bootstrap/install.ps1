@@ -71,6 +71,13 @@ $changed    = 0
 $backups    = 0
 $utf8       = New-Object System.Text.UTF8Encoding $false
 
+# Corre un comando nativo sin que su stderr se vuelva una excepcion: PowerShell 5.1 con
+# ErrorActionPreference Stop convierte cualquier linea de stderr redirigida en un error.
+function Invoke-Quiet { param([scriptblock] $Block)
+    $ErrorActionPreference = 'Continue'
+    & $Block 2>$null
+}
+
 function Write-Step { param([string] $Text) Write-Host "  $Text" }
 
 Write-Host ''
@@ -132,8 +139,8 @@ foreach ($skill in Get-ChildItem -LiteralPath (Join-Path $harness '.claude\skill
 
 $version = $Version
 if (-not $version -and (Test-Path -LiteralPath (Join-Path $harness '.git'))) {
-    $version = (& git -C $harness rev-parse --short HEAD 2>$null)
-    $dirty = (& git -C $harness status --porcelain 2>$null)
+    $version = (Invoke-Quiet { git -C $harness rev-parse --short HEAD })
+    $dirty = (Invoke-Quiet { git -C $harness status --porcelain })
     if ($version -and $dirty) { $version = "$version+cambios-sin-commitear" }
 }
 if (-not $version) { $version = 'desconocida' }
@@ -210,10 +217,10 @@ $finalPath = @($gitDirs + $rest)
 if ($gitDirs.Count -eq 0) { Write-Warning 'No se encontro Git for Windows: los hooks necesitan bash, grep, awk, sed y stat.' }
 
 if (-not $GhProfile -and (Get-Command gh -ErrorAction SilentlyContinue)) {
-    $remote = (& git -C $Target remote get-url origin 2>$null)
+    $remote = (Invoke-Quiet { git -C $Target remote get-url origin })
     if ($remote -match '[:/]([^/:]+)/[^/]+?(\.git)?$') {
         $owner = $Matches[1]
-        $null = (& gh auth token --user $owner 2>$null)
+        $null = (Invoke-Quiet { gh auth token --user $owner })
         if ($LASTEXITCODE -eq 0) { $GhProfile = $owner }
     }
 }
@@ -259,7 +266,7 @@ if ($GhProfile) { Write-Step "HARNESS_GH_PROFILE: $GhProfile" } else { Write-Ste
 # --- exclusion local de git --------------------------------------------------
 Write-Host ''
 Write-Host 'git' -ForegroundColor Cyan
-$gitDir = (& git -C $Target rev-parse --absolute-git-dir 2>$null)
+$gitDir = (Invoke-Quiet { git -C $Target rev-parse --absolute-git-dir })
 if ($LASTEXITCODE -ne 0 -or -not $gitDir) {
     Write-Step 'el proyecto no es un repositorio git'
 } else {

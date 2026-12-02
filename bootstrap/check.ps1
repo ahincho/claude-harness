@@ -22,6 +22,13 @@ if (-not $Target) { $Target = (Get-Location).Path }
 $Target = (Resolve-Path -LiteralPath $Target).Path
 $utf8 = New-Object System.Text.UTF8Encoding $false
 
+# Corre un comando nativo sin que su stderr se vuelva una excepcion: PowerShell 5.1 con
+# ErrorActionPreference Stop convierte cualquier linea de stderr redirigida en un error.
+function Invoke-Quiet { param([scriptblock] $Block)
+    $ErrorActionPreference = 'Continue'
+    & $Block 2>$null
+}
+
 $fails = 0
 function Ok   { param([string] $T) Write-Host "  ok     $T" }
 function Fail { param([string] $T) Write-Host "  FALLA  $T" -ForegroundColor Red; $script:fails++ }
@@ -98,7 +105,7 @@ if ($local) {
     $gp = $null; if ($local.env) { $gp = $local.env.HARNESS_GH_PROFILE }
     if ($gp -and -not $hasGh) { Warn "HARNESS_GH_PROFILE = $gp, pero gh no esta instalado" }
     elseif ($gp) {
-        $null = (& gh auth token --user $gp 2>$null)
+        $null = (Invoke-Quiet { gh auth token --user $gp })
         if ($LASTEXITCODE -eq 0) { Ok "HARNESS_GH_PROFILE = $gp, con sesion en gh" }
         else { Fail "HARNESS_GH_PROFILE = $gp, pero gh no tiene sesion para esa cuenta" }
     } else { Warn 'HARNESS_GH_PROFILE no esta definido (las skills de gh lo necesitan)' }
@@ -172,7 +179,7 @@ foreach ($k in $cases) {
 
 # --- git -------------------------------------------------------------------------------
 Write-Host ''; Write-Host 'Git' -ForegroundColor Cyan
-$status = (& git -C $Target status --porcelain --untracked-files=all -- CLAUDE.md .claude 2>$null)
+$status = (Invoke-Quiet { git -C $Target status --porcelain --untracked-files=all -- CLAUDE.md .claude })
 if ($LASTEXITCODE -ne 0) { Warn 'el proyecto no es un repositorio git' }
 elseif ($status) { Warn "git ve archivos del harness (normal si el proyecto los versiona): $($status -join ', ')" }
 else { Ok 'CLAUDE.md y .claude/ fuera de git, o sin cambios' }
