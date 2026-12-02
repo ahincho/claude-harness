@@ -4,7 +4,7 @@ Mi harness de Claude Code: reglas de trabajo, permisos, hooks de git y skills, e
 instalarse en cualquier proyecto con un comando. Sigue el modelo de repositorio fuente más un script
 que lo aplica sobre la raíz del proyecto, sin plugins ni configuración a mano.
 
-Es ligero a propósito: un archivo de reglas, tres hooks, cinco skills, una plantilla y tres scripts.
+Es ligero a propósito: un archivo de reglas, cuatro hooks, seis skills, dos plantillas y tres scripts.
 
 ## Instalar en un proyecto
 
@@ -61,6 +61,7 @@ arrancar.
 | `.claude/harness/VERSION` | generado | commit del harness instalado |
 | `.claude/settings.local.json` | de la máquina | se actualizan `PATH`, `HARNESS_GH_PROFILE` y las variables de los hooks que se pasen; **el resto de las claves se conserva** |
 | `CLAUDE.md` | del proyecto | se crea desde la plantilla solo si no existe; si existe, solo se le agrega la línea que importa las reglas |
+| `.claude/devsecops.md` | del proyecto o de la organización | se crea desde la plantilla solo si no existe; con `-DevSecOps` se reemplaza por el de la organización |
 
 `CLAUDE.md` importa las reglas generales con la línea `@.claude/harness/RULES.md`. Así cada
 proyecto escribe solo lo suyo (qué hay dentro, comandos, convenciones, trampas) y las reglas comunes
@@ -80,6 +81,7 @@ se versiona: el repositorio del proyecto no cambia. Si el proyecto sí quiere ve
 | `-BranchPattern "<ERE>"` | patrón que debe cumplir el nombre de una rama |
 | `-BranchExample "<rama>"` | ejemplo de rama en los mensajes |
 | `-HookPrefix "<texto>"` | prefijo de los mensajes de rechazo |
+| `-DevSecOps <ruta o URL>` | flujo DevSecOps de la organización que se copia a `.claude/devsecops.md` |
 | `-NoExclude` | no excluir `CLAUDE.md` ni `.claude/` de git |
 | `-DryRun` | simular |
 
@@ -105,12 +107,41 @@ código distinto de cero si algo falla.
 | Pieza | Qué aporta |
 |---|---|
 | `.claude/harness/RULES.md` | cómo se trabaja, git, idioma, deuda técnica, infraestructura ajena, trampas y lecciones |
-| `.claude/settings.json` | permisos base (lectura permitida, force push y `gh auth switch` denegados, push y PR con confirmación), atribución de IA apagada y los hooks conectados |
+| `.claude/settings.json` | permisos base (lectura permitida, force push y `gh auth switch` denegados, `.env` reales y llaves denegados, push y PR con confirmación), atribución de IA apagada y los hooks conectados |
 | `.claude/hooks/deny-attribution.sh` | bloquea un `git commit` o `gh pr` con trailers o firmas de una herramienta de IA |
 | `.claude/hooks/branch-name.sh` | bloquea crear o renombrar una rama con mayúsculas o fuera del patrón |
 | `.claude/hooks/require-fresh-fetch.sh` | bloquea cortar una rama si el último `fetch` es más viejo que el umbral |
-| `.claude/skills/` | `pull-request`, `gh-cli`, `pr-quality-gate`, `technical-debt`, `ci-pipelines` |
+| `.claude/hooks/protect-secrets.sh` | bloquea leer o modificar `.env` reales, llaves, certificados y credenciales, con las herramientas de archivos y desde la terminal; las plantillas (`.env.example`) pasan |
+| `.claude/skills/` | `pull-request`, `gh-cli`, `pr-quality-gate`, `technical-debt`, `ci-pipelines`, `devsecops` |
 | `templates/CLAUDE.md` | la plantilla del `CLAUDE.md` de un proyecto |
+| `templates/DEVSECOPS.md` | la plantilla del flujo DevSecOps: recorrido, controles con su comando local, umbrales, excepciones, secretos, autonomía del asistente y revisión |
+
+### Flujo DevSecOps
+
+Cada organización describe su flujo una vez en un archivo con la forma de
+[`templates/DEVSECOPS.md`](templates/DEVSECOPS.md) y lo instala en sus proyectos:
+
+```powershell
+$env:CLAUDE_HARNESS_ARGS = "-DevSecOps 'https://example.com/acme/devsecops.md'"; irm https://raw.githubusercontent.com/ahincho/claude-harness/main/bootstrap/get.ps1 | iex; Remove-Item env:CLAUDE_HARNESS_ARGS
+```
+
+Con ese archivo, la skill `devsecops` sabe qué controles correr según lo que toca el cambio, qué
+umbral bloquea, qué corrige por su cuenta y qué pregunta, y reporta una revisión de seguridad antes
+de cada push o PR. Sin él, aplica una línea base: secretos, auditoría de dependencias y revisión del
+diff.
+
+### Archivos de secretos
+
+`protect-secrets.sh` protege por nombre de archivo, configurable en `settings.local.json`:
+
+| Variable | Por defecto |
+|---|---|
+| `HARNESS_PROTECTED_FILES` | `.env` y `.env.*`, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, llaves SSH, `*.tfvars`, `credentials`, `.npmrc`, `.pypirc`, `.netrc` |
+| `HARNESS_PROTECTED_ALLOW` | lo que termina en `.example`, `.sample`, `.template`, `.dist` o `.defaults` |
+
+En la terminal, un texto entre comillas cuenta como un solo token y los cuerpos de heredocs no se
+miran: un mensaje de commit que menciona `.env` pasa. `ls`, `test`, `stat`, `git check-ignore`,
+`git ls-files`, `git status` y `--env-file` de docker compose solo nombran el archivo y también pasan.
 
 Los hooks fallan abierto: ante una duda, dejan pasar. Solo reconocen `git` al inicio de un comando,
 así que un `echo` o un `grep` que mencionan el texto no los disparan.
