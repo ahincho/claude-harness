@@ -346,6 +346,6 @@ Write-Host ''
 Write-Host "Resumen: $changed cambios" -ForegroundColor Cyan
 if ($backups -gt 0) { Write-Step "respaldos: $backups en .claude\harness-backups\$stamp" }
 if ($changed -gt 0) { Write-Step 'Reinicia Claude Code en el proyecto: settings y hooks se leen al arrancar.' }
-if ($Version) { Write-Step 'Verificar: la misma linea con $env:CLAUDE_HARNESS_CHECK = 1 antes' }
+if ($PSBoundParameters.ContainsKey('Version')) { Write-Step 'Verificar: la misma linea con $env:CLAUDE_HARNESS_CHECK = 1 antes' }
 else { Write-Step "Verificar: powershell -NoProfile -ExecutionPolicy Bypass -File `"$harness\bootstrap\check.ps1`" -Target `"$Target`"" }
 Write-Host ''
